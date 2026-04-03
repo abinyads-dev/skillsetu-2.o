@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  font-family: 'Inter', sans-serif;
+  background-color: #080b1b;
+  color: #f8fafc;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background: radial-gradient(circle at top, rgba(129, 140, 248, 0.18), transparent 28%),
+    radial-gradient(circle at 80% 10%, rgba(56, 189, 248, 0.14), transparent 20%),
+    radial-gradient(circle at 10% 90%, rgba(251, 146, 60, 0.1), transparent 18%),
+    #060717;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(96, 165, 250, 0.32);
+}
+
+.btn-glow {
+  background: linear-gradient(135deg, #8b5cf6, #0ea5e9, #fb923c);
+  box-shadow: 0 20px 60px rgba(59, 130, 246, 0.26);
+}
+
+.glass-panel {
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+}
+
+.fade-in {
+  animation: fadeIn 1.1s ease forwards;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes progress {
+  0%, 100% {
+    width: 20%;
+  }
+  50% {
+    width: 100%;
+  }
+}
+
+.waveform {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.5), rgba(251, 146, 60, 0.55));
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+}
+
+.waveform::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.85), rgba(250, 204, 21, 0.9));
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: wave 1.6s ease-in-out infinite;
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleX(0.12);
+  }
+  50% {
+    transform: scaleX(1);
+  }
+}
