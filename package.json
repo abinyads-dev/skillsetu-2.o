@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "firebase": "^12.11.0",
     "framer-motion": "^11.0.0",
     "google-auth-library": "^10.6.2",
     "lucide-react": "^0.484.0",
@@ -17,7 +18,8 @@
     "next-auth": "^4.24.13",
     "pdf-parse": "^1.1.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.14.0"
   },
   "devDependencies": {
     "@types/node": "^20.13.2",
