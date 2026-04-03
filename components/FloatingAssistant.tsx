@@ -52,13 +52,6 @@ export function FloatingAssistant() {
           <p className="mt-4 text-sm text-slate-300">Type a question about localization, training content, or next steps.</p>
 
           <div className="mt-5 space-y-3">
-            <textarea
-              value={systemPrompt}
-              onChange={(event) => setSystemPrompt(event.target.value)}
-              rows={2}
-              className="w-full rounded-2xl border border-white/10 bg-slate-900/90 px-4 py-3 text-xs text-slate-200 outline-none placeholder:text-slate-500"
-              placeholder="System prompt (assistant instructions)"
-            />
             <input
               type="text"
               placeholder="e.g. Suggest a Tamil lesson plan"
