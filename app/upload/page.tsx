@@ -3,12 +3,14 @@
 import { useState, type ChangeEvent } from 'react';
 import { CloudUpload, Play, CheckCircle2 } from 'lucide-react';
 import { PageShell } from '../../components/PageShell';
-import { FeatureCard } from '../../components/FeatureCard';
+import { Document, Packer, Paragraph } from 'docx';
+
+type FileMode = 'pdf' | 'docx' | 'txt';
 
 const formats = [
-  { title: 'PDF Processing', hint: 'Auto-extract lessons, tables and diagrams from manuals.', icon: <CloudUpload className="h-6 w-6" /> },
-  { title: 'DOCX Conversion', hint: 'Preserve structure while localizing terminology.', icon: <Play className="h-6 w-6" /> },
-  { title: 'TXT Parsing', hint: 'Parse scripts, handouts and training notes instantly.', icon: <CheckCircle2 className="h-6 w-6" /> },
+  { id: 'pdf' as FileMode, title: 'PDF Processing', hint: 'Auto-extract lessons, tables and diagrams from manuals.', icon: <CloudUpload className="h-6 w-6" /> },
+  { id: 'docx' as FileMode, title: 'DOCX Conversion', hint: 'Preserve structure while localizing terminology.', icon: <Play className="h-6 w-6" /> },
+  { id: 'txt' as FileMode, title: 'TXT Parsing', hint: 'Parse scripts, handouts and training notes instantly.', icon: <CheckCircle2 className="h-6 w-6" /> },
 ];
 
 const targetLanguages = ['Tamil', 'Hindi', 'Telugu', 'Bengali'];
@@ -20,6 +22,7 @@ export default function UploadPage() {
   const [statusMessage, setStatusMessage] = useState('');
   const [transcript, setTranscript] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [mode, setMode] = useState<FileMode>('pdf');
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
@@ -29,18 +32,29 @@ export default function UploadPage() {
     setTranscript('');
   };
 
-  const handleUpload = async () => {
+  const handleUpload = async (requestedMode?: FileMode) => {
+    const activeMode = requestedMode || mode;
+
     if (!selectedFile) {
       setStatusMessage('Please choose a file first.');
       return;
     }
 
+    const extension = selectedFile.name.split('.').pop()?.toLowerCase();
+
+    if (!extension || (activeMode === 'pdf' && extension !== 'pdf') || (activeMode === 'docx' && extension !== 'docx') || (activeMode === 'txt' && extension !== 'txt')) {
+      setStatusMessage(`Please upload a .${activeMode} file to use ${activeMode.toUpperCase()} mode.`);
+      return;
+    }
+
+    setMode(activeMode);
+    setUploading(true);
+    setStatusMessage(`${activeMode.toUpperCase()} conversion in progress...`);
+
     const formData = new FormData();
     formData.append('file', selectedFile);
     formData.append('language', selected);
-
-    setUploading(true);
-    setStatusMessage('Uploading and localizing...');
+    formData.append('mode', activeMode);
 
     const response = await fetch('/api/upload', {
       method: 'POST',
@@ -57,6 +71,155 @@ export default function UploadPage() {
 
     setStatusMessage(`${data.message} (${data.fileName} → ${data.language})`);
     setTranscript(data.transcript || 'Transcription completed.');
+  };
+
+  const escapeRTF = (value: string) =>
+    value
+      .replace(/\\/g, '\\\\')
+      .replace(/\{/g, '\\{')
+      .replace(/\}/g, '\\}')
+      .replace(/\n/g, '\\par ');
+
+  const downloadFile = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const createDocxBlob = async (text: string) => {
+    const lines = text.split('\n').map((line) => new Paragraph(line || ''));
+    const doc = new Document({
+      sections: [
+        {
+          properties: {},
+          children: lines,
+        },
+      ],
+    });
+
+    const blob = await Packer.toBlob(doc);
+    return blob;
+  };
+
+  const createPdfBlob = (text: string) => {
+    const lines = text.split('\n').slice(0, 80).map((line) =>
+      line
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)')
+    );
+
+    const contentLines = ['BT', '/F1 12 Tf', '50 770 Td'];
+    lines.forEach((line, i) => {
+      if (i > 0) contentLines.push('0 -16 Td');
+      contentLines.push(`(${line}) Tj`);
+    });
+    contentLines.push('ET');
+
+    const contentStream = contentLines.join('\n');
+    const contentBytes = new TextEncoder().encode(contentStream);
+    const pageObject = `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj`;
+    const streamObject = `4 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n${contentStream}\nendstream\nendobj`;
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj',
+      pageObject,
+      streamObject,
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj',
+    ];
+
+    let xrefContent = 'xref\n0 6\n0000000000 65535 f\n';
+    let body = '%PDF-1.4\n';
+    const offsets: number[] = [];
+    objects.forEach((obj) => {
+      offsets.push(new TextEncoder().encode(body).length);
+      body += obj + '\n';
+    });
+
+    offsets.forEach((offs) => {
+      xrefContent += `${offs.toString().padStart(10, '0')} 00000 n\n`;
+    });
+
+    const startXref = new TextEncoder().encode(body).length;
+    body += `${xrefContent}trailer << /Size 6 /Root 1 0 R >>\nstartxref\n${startXref}\n%%EOF`;
+
+    return new Blob([body], { type: 'application/pdf' });
+  };
+
+  const handleQuickConvert = async (fileMode: FileMode) => {
+    if (!selectedFile) {
+      setStatusMessage('Select a file first to perform conversion.');
+      return;
+    }
+
+    setUploading(true);
+    setStatusMessage(`Preparing ${fileMode.toUpperCase()} conversion using localized transcript...`);
+
+    try {
+      // Always use localized transcript (or refresh via /api/upload if not yet localized)
+      let content = transcript.trim();
+
+      if (!content) {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('language', selected);
+
+        const response = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          setStatusMessage(errorData.error ?? 'Upload/localize API failed.');
+          return;
+        }
+
+        const data = (await response.json()) as { transcript?: string; error?: string };
+        const localized = data.transcript?.trim() || '';
+
+        if (!localized) {
+          setStatusMessage('No localized transcript available for download.');
+          return;
+        }
+
+        content = localized;
+        setTranscript(localized);
+      }
+
+      if (!content) {
+        setStatusMessage('No localized text available to convert.');
+        return;
+      }
+
+      let blob: Blob;
+      let name: string;
+
+      if (fileMode === 'txt') {
+        blob = new Blob([content], { type: 'text/plain' });
+        name = `${fileName || 'converted'}.txt`;
+      } else if (fileMode === 'docx') {
+        blob = await await createDocxBlob(content);
+        name = `${fileName?.replace(/\.[^.]+$/, '') || 'converted'}.docx`;
+      } else {
+        blob = createPdfBlob(content);
+        name = `${fileName?.replace(/\.[^.]+$/, '') || 'converted'}.pdf`;
+      }
+
+      downloadFile(blob, name);
+      setStatusMessage(`${fileMode.toUpperCase()} downloaded as ${name}.`);
+    } catch (error) {
+      setStatusMessage('Quick conversion failed. Please try again.');
+      console.error(error);
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -114,7 +277,7 @@ export default function UploadPage() {
 
           <button
             type="button"
-            onClick={handleUpload}
+            onClick={() => handleUpload()}
             disabled={uploading}
             className="btn-glow mt-8 inline-flex w-full items-center justify-center gap-3 rounded-full px-8 py-4 text-base font-semibold text-white shadow-glow transition hover:-translate-y-1 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -143,10 +306,32 @@ export default function UploadPage() {
             <p className="mt-3 text-sm text-slate-400">Estimated completion: 18 seconds</p>
           </div>
 
-          <div className="grid gap-4">
-            {formats.map((item) => (
-              <FeatureCard key={item.title} title={item.title} hint={item.hint} icon={item.icon} />
-            ))}
+          <div className="space-y-3">
+            <p className="text-sm uppercase tracking-[0.28em] text-cyan-300">Quick converter</p>
+            <div className="grid gap-3">
+              {formats.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleQuickConvert(item.id)}
+                  className={`flex items-center justify-between gap-3 rounded-[1.6rem] border p-4 text-left transition ${
+                    mode === item.id ? 'border-cyan-300 bg-cyan-500/10 text-white' : 'border-white/10 bg-slate-900/70 text-slate-300 hover:border-cyan-300'
+                  }`}
+                  disabled={uploading}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-11 w-11 rounded-2xl bg-white/10 p-2 text-cyan-200">{item.icon}</div>
+                    <div>
+                      <p className="font-semibold">{item.title}</p>
+                      <p className="text-sm text-slate-400">{item.hint}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border px-3 py-1 text-xs font-semibold text-cyan-200">
+                    {mode === item.id ? 'Active' : 'Use'}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
