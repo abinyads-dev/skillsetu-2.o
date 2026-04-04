@@ -1,34 +1,16 @@
-'use client';
+﻿'use client';
 
 import { useState, type ChangeEvent } from 'react';
-import { CloudUpload, Play, CheckCircle2, Languages, FileText } from 'lucide-react';
+import { CloudUpload, Play, CheckCircle2, Loader, Languages, FileText } from 'lucide-react';
 import { PageShell } from '../../components/PageShell';
 import { Document, Packer, Paragraph } from 'docx';
 
 type FileMode = 'pdf' | 'docx' | 'txt';
 
 const formats = [
-<<<<<<< HEAD
   { id: 'pdf' as FileMode, title: 'PDF Processing', hint: 'Auto-extract lessons, tables and diagrams from manuals.', icon: <CloudUpload className="h-6 w-6" /> },
   { id: 'docx' as FileMode, title: 'DOCX Conversion', hint: 'Preserve structure while localizing terminology.', icon: <Play className="h-6 w-6" /> },
   { id: 'txt' as FileMode, title: 'TXT Parsing', hint: 'Parse scripts, handouts and training notes instantly.', icon: <CheckCircle2 className="h-6 w-6" /> },
-=======
-  {
-    title: 'PDF Processing',
-    hint: 'Auto-extract lessons, tables and diagrams from manuals.',
-    icon: <CloudUpload className="h-6 w-6" />,
-  },
-  {
-    title: 'DOCX Conversion',
-    hint: 'Preserve structure while localizing terminology.',
-    icon: <Play className="h-6 w-6" />,
-  },
-  {
-    title: 'TXT Parsing',
-    hint: 'Parse scripts, handouts and training notes instantly.',
-    icon: <CheckCircle2 className="h-6 w-6" />,
-  },
->>>>>>> e4d7706bcfe41d2c5a6bf9f75ee4139f02b4842d
 ];
 
 const targetLanguages = ['Tamil', 'Hindi', 'Telugu', 'Bengali'];
@@ -43,15 +25,21 @@ export default function UploadPage() {
   const [translationError, setTranslationError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [mode, setMode] = useState<FileMode>('pdf');
+  const [success, setSuccess] = useState(false);
+
+  const resetFormState = () => {
+    setStatusMessage('');
+    setTranscript('');
+    setTranslatedText('');
+    setTranslationError('');
+    setSuccess(false);
+  };
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     setSelectedFile(file);
     setFileName(file?.name ?? '');
-    setStatusMessage('');
-    setTranscript('');
-    setTranslatedText('');
-    setTranslationError('');
+    resetFormState();
   };
 
   const handleUpload = async (requestedMode?: FileMode) => {
@@ -76,16 +64,14 @@ export default function UploadPage() {
     const formData = new FormData();
     formData.append('file', selectedFile);
     formData.append('language', selected);
-<<<<<<< HEAD
     formData.append('mode', activeMode);
-=======
 
     setUploading(true);
-    setStatusMessage('Extracting and translating content…');
+    setSuccess(false);
+    setStatusMessage('Uploading and localizing...');
     setTranscript('');
     setTranslatedText('');
     setTranslationError('');
->>>>>>> e4d7706bcfe41d2c5a6bf9f75ee4139f02b4842d
 
     const response = await fetch('/api/upload', {
       method: 'POST',
@@ -96,17 +82,22 @@ export default function UploadPage() {
     setUploading(false);
 
     if (!response.ok) {
-      setStatusMessage(data.error || 'Upload failed.');
+      setStatusMessage(`❌ ${data.error || 'Upload failed.'}`);
       return;
     }
 
-    setStatusMessage(`${data.message} (${data.fileName} → ${data.language})`);
+    setSuccess(true);
+    setStatusMessage(`✅ ${data.message}\nDocument: ${data.fileName} → ${data.language}`);
     setTranscript(data.transcript || '');
     setTranslatedText(data.translatedText || '');
     setTranslationError(data.translationError || '');
+
+    setTimeout(() => {
+      setSelectedFile(null);
+      setFileName('');
+    }, 2000);
   };
 
-<<<<<<< HEAD
   const escapeRTF = (value: string) =>
     value
       .replace(/\\/g, '\\\\')
@@ -255,9 +246,9 @@ export default function UploadPage() {
       setUploading(false);
     }
   };
-=======
+
   const hasResults = transcript || translatedText;
->>>>>>> e4d7706bcfe41d2c5a6bf9f75ee4139f02b4842d
+
 
   return (
     <PageShell title="Upload & Localization" subtitle="Turn course materials into local learning assets">
@@ -285,7 +276,7 @@ export default function UploadPage() {
               Choose file
               <input
                 type="file"
-                accept=".pdf,.docx,.txt"
+                accept=".pdf,.docx,.txt,.doc"
                 className="hidden"
                 onChange={handleFileSelect}
               />
@@ -293,9 +284,11 @@ export default function UploadPage() {
           </div>
 
           {fileName ? (
-            <div className="mt-6 rounded-[1.8rem] bg-slate-900/80 p-5 text-sm text-slate-300 shadow-soft">
-              <p className="font-semibold text-white">Selected file</p>
-              <p className="mt-2">{fileName}</p>
+            <div className={`mt-6 rounded-[1.8rem] p-5 text-sm shadow-soft ${success ? 'border-green-500/30 bg-green-500/10' : 'bg-slate-900/80'}`}>
+              <p className={`font-semibold ${success ? 'text-green-300' : 'text-white'}`}>
+                {success ? '✅ Ready for Library' : 'Selected file'}
+              </p>
+              <p className={`mt-2 ${success ? 'text-green-200' : 'text-slate-300'}`}>{fileName}</p>
             </div>
           ) : null}
 
@@ -321,52 +314,57 @@ export default function UploadPage() {
             </div>
           </div>
 
-          {/* Submit */}
           <button
             type="button"
             onClick={() => handleUpload()}
-            disabled={uploading}
+            disabled={uploading || !fileName}
             className="btn-glow mt-8 inline-flex w-full items-center justify-center gap-3 rounded-full px-8 py-4 text-base font-semibold text-white shadow-glow transition hover:-translate-y-1 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <span>{uploading ? 'Translating…' : 'Localize Course'}</span>
-            <span className="rounded-full bg-white/10 px-3 py-2">🔥</span>
+            {uploading ? (
+              <>
+                <Loader className="h-5 w-5 animate-spin" />
+                Localizing...
+              </>
+            ) : (
+              <>
+                <span>{success ? 'Saved to Library!' : 'Localize Course'}</span>
+                <span className="rounded-full bg-white/10 px-3 py-2">🔥</span>
+              </>
+            )}
           </button>
 
           {statusMessage ? (
-            <p className="mt-4 rounded-3xl border border-white/10 bg-slate-950/80 px-4 py-3 text-sm text-slate-200">
+            <p className={`mt-4 rounded-3xl border px-4 py-3 text-sm whitespace-pre-wrap ${
+              success
+                ? 'border-green-500/30 bg-green-500/10 text-green-200'
+                : 'border-white/10 bg-slate-950/80 text-slate-200'
+            }`}>
               {statusMessage}
             </p>
           ) : null}
 
-          {/* ── Translation results ── */}
           {hasResults ? (
             <div className="mt-6 space-y-4">
-              {/* Original text */}
               {transcript ? (
                 <div className="rounded-[1.8rem] border border-white/10 bg-slate-950/80 p-5 text-sm text-slate-300 shadow-soft">
                   <div className="flex items-center gap-2 mb-3">
                     <FileText className="h-4 w-4 text-slate-400" />
-                    <p className="font-semibold text-white">Original Text (preview)</p>
+                    <p className="font-semibold text-white">Translated Preview</p>
                   </div>
                   <p className="whitespace-pre-wrap leading-6">{transcript}</p>
                 </div>
               ) : null}
 
-              {/* Translated text */}
               {translatedText ? (
                 <div className="rounded-[1.8rem] border border-cyan-400/30 bg-cyan-950/20 p-5 text-sm text-slate-200 shadow-soft">
                   <div className="flex items-center gap-2 mb-3">
                     <Languages className="h-4 w-4 text-cyan-300" />
-                    <p className="font-semibold text-white">
-                      Translated to{' '}
-                      <span className="text-cyan-300">{selected}</span>
-                    </p>
+                    <p className="font-semibold text-white">Localized Text</p>
                   </div>
                   <p className="whitespace-pre-wrap leading-7">{translatedText}</p>
                 </div>
               ) : null}
 
-              {/* Translation error (non-fatal) */}
               {translationError ? (
                 <div className="rounded-[1.8rem] border border-red-400/30 bg-red-950/20 p-5 text-sm text-red-300 shadow-soft">
                   <p className="font-semibold text-red-200 mb-1">Translation error</p>

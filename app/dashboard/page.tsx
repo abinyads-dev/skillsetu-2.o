@@ -1,6 +1,5 @@
   "use client";
 
-<<<<<<< HEAD
 import React, { useState } from 'react';
 import Dashboard from '../../components/auth/Dashboard';
 
