@@ -1,0 +1,40 @@
+[Translated to Hindi (हिन्दी)]
+
+ELECTRICAL SAFETY TRAINING MANUAL
+
+Chapter 1: Basic Electrical Concepts
+Electricity is a fundamental part of modern life and industry. Understanding electrical safety is crucial for preventing accidents and ensuring workplace safety.
+
+Key Concepts:
+- Voltage: Electrical pressure measured in volts (V)
+- Current: Flow of electrical charge measured in amperes (A)
+- Resistance: Opposition to current flow measured in ohms (Ω)
+- Power: Rate of energy transfer measured in watts (W)
+
+Chapter 2: Safety Precautions
+Always follow these safety rules when working with electricity:
+
+1. Never work on live circuits
+2. Use proper personal protective equipment (PPE)
+3. Keep work areas dry and clean
+4. Use insulated tools only
+5. Know location of emergency shutoffs
+6. Never overload circuits
+7. Regular equipment inspection and maintenance
+
+Chapter 3: Common Hazards
+- Electric shock from faulty equipment
+- Arc flash incidents
+- Overloaded circuits causing fires
+- Improper grounding leading to equipment damage
+- Static electricity in hazardous environments
+
+Chapter 4: Emergency Response
+If an electrical accident occurs:
+1. Shut off power immediately if safe to do so
+2. Call emergency services
+3. Do not touch victim until power is off
+4. Administer CPR if trained and necessary
+5. Report incident to safety officer
+
+Remember: Safety First - Electricity waits for no one!

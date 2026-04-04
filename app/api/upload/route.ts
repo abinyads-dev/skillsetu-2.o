@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mammoth from 'mammoth';
 import pdfParse from 'pdf-parse';
+import { translateText } from '../../../lib/translation';
 
 const LANGUAGE_CODES: Record<string, string> = {
   Tamil: 'Tamil (தமிழ்)',
@@ -112,12 +113,58 @@ export async function POST(request: NextRequest) {
     translationError = `Translation failed: ${String(error)}`;
   }
 
+  // Translate the content using Google Translate API
+  const translatedContent = await translateText(transcript, language);
+  
+  // Get file extension
+  const fileExt = fileName.split('.').pop()?.toLowerCase() || 'txt';
+  const documentId = String(Date.now());
+
+  // Save to library
+  try {
+    const docResponse = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/documents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: documentId,
+        name: `${fileName.split('.')[0]} (${language})`,
+        originalName: fileName,
+        language,
+        transcript: translatedContent.slice(0, 600),
+        fileContent: translatedContent,
+        fileType: fileExt,
+      }),
+    });
+
+    if (!docResponse.ok) {
+      console.error('Failed to save document to library');
+    } else {
+      // Log history entry for document creation
+      await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/history`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentId,
+          action: 'created',
+          details: {
+            language,
+            originalName: fileName,
+            fileType: fileExt,
+          },
+        }),
+      });
+    }
+  } catch (error) {
+    console.error('Error saving to library:', error);
+  }
+
   return NextResponse.json({
     message: 'Course uploaded and localized successfully.',
     fileName,
     language,
-    transcript: previewText,
+    transcript: translatedContent.trim().slice(0, 600),
     translatedText,
     translationError: translationError || undefined,
+    documentId,
   });
 }

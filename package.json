@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@google-cloud/translate": "^9.3.0",
     "framer-motion": "^11.0.0",
     "google-auth-library": "^10.6.2",
     "lucide-react": "^0.484.0",

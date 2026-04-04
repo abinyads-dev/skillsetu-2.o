@@ -1,0 +1,40 @@
+[
+  {
+    "id": "1775275390812",
+    "documentId": "1775275388972",
+    "action": "created",
+    "timestamp": "2026-04-04T04:03:10.812Z",
+    "details": {
+      "language": "Hindi",
+      "originalName": "electrical_safety.txt",
+      "fileType": "txt"
+    }
+  },
+  {
+    "id": "1775275586554",
+    "documentId": "1775275586243",
+    "action": "created",
+    "timestamp": "2026-04-04T04:06:26.554Z",
+    "details": {
+      "language": "Hindi",
+      "originalName": "electrical_safety.txt",
+      "fileType": "txt"
+    }
+  },
+  {
+    "id": "1775275713611",
+    "documentId": "1775275586243",
+    "action": "downloaded",
+    "timestamp": "2026-04-04T04:08:33.611Z",
+    "details": {
+      "format": "txt"
+    }
+  },
+  {
+    "id": "1775276583916",
+    "documentId": "1775275586243",
+    "action": "deleted",
+    "timestamp": "2026-04-04T04:23:03.916Z",
+    "details": {}
+  }
+]
