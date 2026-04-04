@@ -55,8 +55,6 @@ export default function DashboardPage() {
     return () => unsubscribe();
   }, [router]);
 
-  const greetingName = user?.displayName || user?.email || 'User';
-
   const handleLogout = async () => {
     await logout();
     router.push('/login');
@@ -94,7 +92,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <PageShell title="Dashboard" subtitle={`Welcome back, ${greetingName} 👋`}>
+    <PageShell title="Dashboard" subtitle="Your personalized learning dashboard">
       
       {/* Logout Button */}
       <div className="flex justify-end mb-4">

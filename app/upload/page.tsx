@@ -91,11 +91,6 @@ export default function UploadPage() {
     setTranscript(data.transcript || '');
     setTranslatedText(data.translatedText || '');
     setTranslationError(data.translationError || '');
-
-    setTimeout(() => {
-      setSelectedFile(null);
-      setFileName('');
-    }, 2000);
   };
 
   const escapeRTF = (value: string) =>
@@ -178,19 +173,18 @@ export default function UploadPage() {
   };
 
   const handleQuickConvert = async (fileMode: FileMode) => {
-    if (!selectedFile) {
-      setStatusMessage('Select a file first to perform conversion.');
+    if (!selectedFile && !transcript && !translatedText) {
+      setStatusMessage('Select a file and localize it first before converting.');
       return;
     }
 
     setUploading(true);
-    setStatusMessage(`Preparing ${fileMode.toUpperCase()} conversion using localized transcript...`);
+    setStatusMessage(`Preparing ${fileMode.toUpperCase()} conversion using localized content...`);
 
     try {
-      // Always use localized transcript (or refresh via /api/upload if not yet localized)
-      let content = transcript.trim();
+      let content = translatedText.trim() || transcript.trim();
 
-      if (!content) {
+      if (!content && selectedFile) {
         const formData = new FormData();
         formData.append('file', selectedFile);
         formData.append('language', selected);
@@ -206,8 +200,8 @@ export default function UploadPage() {
           return;
         }
 
-        const data = (await response.json()) as { transcript?: string; error?: string };
-        const localized = data.transcript?.trim() || '';
+        const data = (await response.json()) as { transcript?: string; translatedText?: string; error?: string };
+        const localized = (data.translatedText || data.transcript || '').trim();
 
         if (!localized) {
           setStatusMessage('No localized transcript available for download.');
@@ -215,7 +209,8 @@ export default function UploadPage() {
         }
 
         content = localized;
-        setTranscript(localized);
+        setTranscript(data.transcript || '');
+        setTranslatedText(data.translatedText || '');
       }
 
       if (!content) {
@@ -225,16 +220,17 @@ export default function UploadPage() {
 
       let blob: Blob;
       let name: string;
+      const baseName = fileName?.replace(/\.[^.]+$/, '') || 'localized-document';
 
       if (fileMode === 'txt') {
         blob = new Blob([content], { type: 'text/plain' });
-        name = `${fileName || 'converted'}.txt`;
+        name = `${baseName}.txt`;
       } else if (fileMode === 'docx') {
-        blob = await await createDocxBlob(content);
-        name = `${fileName?.replace(/\.[^.]+$/, '') || 'converted'}.docx`;
+        blob = await createDocxBlob(content);
+        name = `${baseName}.docx`;
       } else {
         blob = createPdfBlob(content);
-        name = `${fileName?.replace(/\.[^.]+$/, '') || 'converted'}.pdf`;
+        name = `${baseName}.pdf`;
       }
 
       downloadFile(blob, name);
@@ -248,7 +244,7 @@ export default function UploadPage() {
   };
 
   const hasResults = transcript || translatedText;
-
+  const isProcessing = uploading;
 
   return (
     <PageShell title="Upload & Localization" subtitle="Turn course materials into local learning assets">
@@ -349,7 +345,7 @@ export default function UploadPage() {
                 <div className="rounded-[1.8rem] border border-white/10 bg-slate-950/80 p-5 text-sm text-slate-300 shadow-soft">
                   <div className="flex items-center gap-2 mb-3">
                     <FileText className="h-4 w-4 text-slate-400" />
-                    <p className="font-semibold text-white">Translated Preview</p>
+                    <p className="font-semibold text-white">Source Text</p>
                   </div>
                   <p className="whitespace-pre-wrap leading-6">{transcript}</p>
                 </div>
@@ -379,14 +375,26 @@ export default function UploadPage() {
         <div className="space-y-6">
           <div className="glass-panel rounded-[2rem] border border-white/10 p-6 shadow-soft">
             <p className="text-sm uppercase tracking-[0.28em] text-cyan-300">AI Progress</p>
-            <h3 className="mt-3 text-2xl font-semibold text-white">Translating with AI…</h3>
+            <h3 className="mt-3 text-2xl font-semibold text-white">
+              {isProcessing ? 'Translating with AI…' : success ? 'Localization complete' : 'Ready to translate'}
+            </h3>
             <p className="mt-4 text-sm leading-7 text-slate-300">
-              The model is customizing course vocabulary and preserving local cultural context.
+              {isProcessing
+                ? 'The model is customizing course vocabulary and preserving local cultural context.'
+                : success
+                ? 'Your document has been localized successfully. You can now save or review the translated content.'
+                : 'Upload a file and choose a target language to start the AI translation flow.'}
             </p>
             <div className="mt-6 h-4 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full w-4/5 rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 animate-[progress_4s_ease-in-out_infinite]" />
+              <div
+                className={`h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 ${
+                  isProcessing ? 'w-4/5 animate-[progress_4s_ease-in-out_infinite]' : 'w-full'
+                }`}
+              />
             </div>
-            <p className="mt-3 text-sm text-slate-400">Estimated completion: 18 seconds</p>
+            <p className="mt-3 text-sm text-slate-400">
+              {isProcessing ? 'Localizing content now... Please wait.' : success ? 'AI localization has finished.' : 'Waiting for your file.'}
+            </p>
           </div>
 
           <div className="space-y-3">

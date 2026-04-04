@@ -18,10 +18,10 @@ export async function POST(request: NextRequest) {
 
     if (action === 'create') {
       // Create a backup of current documents
-      const docsResponse = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/documents`);
+      const docsResponse = await fetch(new URL('/api/documents', request.url).toString());
       const { documents } = await docsResponse.json();
 
-      const historyResponse = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/history`);
+      const historyResponse = await fetch(new URL('/api/history', request.url).toString());
       const { history } = await historyResponse.json();
 
       const backupData = {

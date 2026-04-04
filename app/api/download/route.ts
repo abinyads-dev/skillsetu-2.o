@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Fetch document from documents storage
-    const docResponse = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/documents`);
+    const docResponse = await fetch(new URL('/api/documents', request.url).toString());
     const { documents } = await docResponse.json();
     const document = documents.find((d: any) => d.id === id);
 

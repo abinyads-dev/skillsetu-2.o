@@ -97,3 +97,74 @@ select {
     transform: scaleX(1);
   }
 }
+
+.dark {
+  color-scheme: dark;
+}
+
+body.dark {
+  background: radial-gradient(circle at top, rgba(15, 23, 42, 0.9), transparent 24%),
+    radial-gradient(circle at 80% 10%, rgba(14, 165, 233, 0.16), transparent 20%),
+    radial-gradient(circle at 10% 90%, rgba(79, 70, 229, 0.12), transparent 18%),
+    #04070f;
+}
+
+body.dark .glass-panel {
+  background: rgba(8, 12, 25, 0.84);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+body.dark input,
+body.dark button,
+body.dark select,
+body.dark textarea {
+  color: #e2e8f0;
+}
+
+body.light {
+  color-scheme: light;
+  background: radial-gradient(circle at top, rgba(56, 189, 248, 0.12), transparent 22%),
+    radial-gradient(circle at 80% 10%, rgba(245, 158, 11, 0.08), transparent 15%),
+    radial-gradient(circle at 20% 80%, rgba(14, 165, 233, 0.08), transparent 18%),
+    #f8fafc;
+}
+
+body.light .glass-panel {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+body.light header {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+body.light .text-white {
+  color: #0f172a !important;
+}
+
+body.light .text-slate-300,
+body.light .text-slate-400,
+body.light .text-slate-500,
+body.light .text-slate-600,
+body.light .text-slate-700,
+body.light .text-slate-800 {
+  color: #334155 !important;
+}
+
+body.light .bg-slate-950,
+body.light .bg-slate-950\/80,
+body.light .bg-slate-900,
+body.light .bg-slate-900\/70,
+body.light .bg-slate-900\/80,
+body.light .bg-slate-950\/70,
+body.light .bg-slate-900\/60 {
+  background-color: #f8fafc !important;
+}
+
+body.light .border-white\/10 {
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+body.light .bg-white\/5 {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+}

@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
 
     // Create automatic backup
     try {
-      await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/backup`, {
+      await fetch(new URL('/api/backup', request.url).toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'create' }),

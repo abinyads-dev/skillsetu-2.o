@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { auth, signInWithGoogle } from './Firebase';
@@ -38,7 +38,7 @@ export default function Login() {
     return true;
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
 
@@ -50,8 +50,17 @@ export default function Login() {
       await signInWithEmailAndPassword(auth, email, password);
       router.push('/dashboard');
     } catch (err: unknown) {
-      const error = err as Error;
-      setError(error.message || 'Login failed. Please try again.');
+      const error = err as { code?: string; message?: string };
+
+      if (error.code === 'auth/wrong-password') {
+        setError('Incorrect password. Please try again.');
+      } else if (error.code === 'auth/user-not-found') {
+        setError('No account found for this email. Please sign up first.');
+      } else if (error.code === 'auth/invalid-email') {
+        setError('Please enter a valid email address.');
+      } else {
+        setError(error.message || 'Login failed. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -65,39 +74,49 @@ export default function Login() {
       await signInWithGoogle();
       router.push('/dashboard');
     } catch (err: unknown) {
-      const error = err as Error;
-      setError(error.message || 'Google login failed. Please try again.');
+      const error = err as { code?: string; message?: string };
+      if (error.code === 'auth/popup-closed-by-user') {
+        setError('Google sign-in was closed before completion. Please try again.');
+      } else {
+        setError(error.message || 'Google login failed. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-lg">
-        <h2 className="mb-4 text-2xl font-bold text-slate-800">Login</h2>
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.16),transparent_18%),radial-gradient(circle_at_80%_10%,rgba(129,140,248,0.12),transparent_12%),#050816] flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md rounded-[2rem] border border-white/10 bg-slate-950/80 p-8 shadow-soft backdrop-blur-xl">
+        <div className="mb-8">
+          <p className="text-sm uppercase tracking-[0.28em] text-cyan-300">Member Login</p>
+          <h2 className="mt-4 text-3xl font-semibold text-white">Sign in to SkillSetu</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-400">Access your learning dashboard and continue localizing course materials.</p>
+        </div>
 
-        {error && <p className="mb-4 rounded-lg border border-red-300 bg-red-100 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p className="mb-4 rounded-3xl border border-red-400/20 bg-red-950/50 p-4 text-sm text-red-200">{error}</p>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Email</label>
+        <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+            <label className="block text-sm font-medium text-slate-300">Email</label>
             <input
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-blue-500"
+              className="mt-1 w-full rounded-3xl border border-white/10 bg-slate-950/80 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-400 focus:bg-slate-900"
               placeholder="you@example.com"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Password</label>
+            <label className="block text-sm font-medium text-slate-300">Password</label>
             <input
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-blue-500"
+              className="mt-1 w-full rounded-3xl border border-white/10 bg-slate-950/80 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-400 focus:bg-slate-900"
               placeholder="••••••••"
             />
           </div>
@@ -105,7 +124,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-blue-600 px-4 py-2 text-white duration-150 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-3xl bg-gradient-to-r from-violet-500 via-cyan-500 to-orange-400 px-4 py-3 text-base font-semibold text-white shadow-glow transition duration-150 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? 'Logging in...' : 'Login'}
           </button>
@@ -115,7 +134,7 @@ export default function Login() {
           type="button"
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="mt-4 w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-slate-700 transition duration-150 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-4 w-full rounded-3xl border border-white/10 bg-slate-900/80 px-4 py-3 text-base font-semibold text-slate-100 transition duration-150 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? 'Continuing…' : 'Continue with Google'}
         </button>

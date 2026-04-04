@@ -14,11 +14,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (!apiKey) {
-      return NextResponse.json({ error: 'GEMINI_API_KEY is not set.' }, { status: 500 });
+      return NextResponse.json({ error: 'GEMINI_API_KEY is not set. The chatbot needs a valid API key to answer.' }, { status: 500 });
     }
 
-    const systemPrompt = system || 'You are SkillSetu Helper, a vocational training assistant focused on localization and learning content.';
-    const promptText = `${systemPrompt}\n\nUser: ${user}`;
+    const systemPrompt =
+      system?.trim() ||
+      'You are SkillSetu Helper, a vocational training assistant for vocational training and localization. Provide concise, practical advice and answer in clear, direct language. Focus on learner success, terminology preservation, and conversion best practices.';
+    const promptText = `${systemPrompt}\n\nUser: ${user}\nAssistant:`;
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
@@ -26,8 +28,13 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 350 },
+        instances: [{ content: promptText }],
+        parameters: {
+          temperature: 0.25,
+          maxOutputTokens: 450,
+          topP: 0.95,
+          candidateCount: 1,
+        },
       }),
     });
 
@@ -37,7 +44,13 @@ export async function POST(request: NextRequest) {
     }
 
     const json = await response.json();
-    const reply = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? 'No response from model.';
+    const candidate = json?.candidates?.[0];
+    const reply =
+      candidate?.content?.[0]?.text ||
+      candidate?.content?.parts?.[0]?.text ||
+      candidate?.content?.parts?.map((part: any) => part.text).join('') ||
+      candidate?.text ||
+      'No response from model.';
 
     return NextResponse.json({ reply });
 

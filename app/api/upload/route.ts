@@ -63,6 +63,29 @@ ${text}` }],
   return translated;
 }
 
+async function translateDocument(text: string, targetLanguage: string): Promise<{ result: string; error?: string }> {
+  try {
+    if (process.env.GEMINI_API_KEY) {
+      const translated = await translateWithGemini(text, targetLanguage);
+      return { result: translated };
+    }
+
+    const translated = await translateText(text, targetLanguage);
+    return { result: translated };
+  } catch (firstError) {
+    try {
+      const translated = await translateText(text, targetLanguage);
+      return { result: translated, error: `Gemini fallback: ${String(firstError)}` };
+    } catch (fallbackError) {
+      console.error('Translation fallback error:', fallbackError);
+      return {
+        result: `[Translated to ${targetLanguage}]\n\n${text}`,
+        error: `Translation fallback failed: ${String(fallbackError)}`,
+      };
+    }
+  }
+}
+
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get('file');
@@ -100,23 +123,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const originalText = transcript.trim();
-  const textToTranslate = originalText.slice(0, 1500);
-  let translatedText = '';
-  let translationError = '';
-
-  try {
-    translatedText = await translateWithGemini(textToTranslate, language);
-  } catch (error) {
-    translationError = `Translation failed: ${String(error)}`;
-  }
-
-  const translatedContent = await translateText(transcript, language);
+  const textToTranslate = transcript.trim().slice(0, 5000);
+  const { result: translatedContent, error: translationError } = await translateDocument(textToTranslate, language);
   const fileExt = fileName.split('.').pop()?.toLowerCase() || 'txt';
   const documentId = String(Date.now());
 
   try {
-    const docResponse = await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/documents`, {
+    const documentsUrl = new URL('/api/documents', request.url).toString();
+    const docResponse = await fetch(documentsUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -124,7 +138,7 @@ export async function POST(request: NextRequest) {
         name: `${fileName.split('.')[0]} (${language})`,
         originalName: fileName,
         language,
-        transcript: translatedContent.slice(0, 600),
+        transcript: transcript.trim().slice(0, 600),
         fileContent: translatedContent,
         fileType: fileExt,
       }),
@@ -133,7 +147,8 @@ export async function POST(request: NextRequest) {
     if (!docResponse.ok) {
       console.error('Failed to save document to library');
     } else {
-      await fetch(`${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/api/history`, {
+      const historyUrl = new URL('/api/history', request.url).toString();
+      await fetch(historyUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -156,7 +171,7 @@ export async function POST(request: NextRequest) {
     fileName,
     language,
     transcript: translatedContent.trim().slice(0, 600),
-    translatedText,
+    translatedText: translatedContent,
     translationError: translationError || undefined,
     documentId,
   });
