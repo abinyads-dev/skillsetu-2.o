@@ -9,6 +9,10 @@
   color: #f8fafc;
 }
 
+html.dark {
+  color-scheme: dark;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -19,6 +23,13 @@ body {
     radial-gradient(circle at 80% 10%, rgba(56, 189, 248, 0.14), transparent 20%),
     radial-gradient(circle at 10% 90%, rgba(251, 146, 60, 0.1), transparent 18%),
     #060717;
+}
+
+.dark body {
+  background: radial-gradient(circle at top, rgba(10, 10, 20, 0.95), transparent 40%),
+    radial-gradient(circle at 80% 10%, rgba(20, 20, 40, 0.8), transparent 30%),
+    radial-gradient(circle at 10% 90%, rgba(30, 30, 50, 0.6), transparent 25%),
+    #0a0a14;
 }
 
 * {
@@ -44,6 +55,11 @@ select {
   background: rgba(15, 23, 42, 0.68);
   border: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(20px);
+}
+
+.dark .glass-panel {
+  background: rgba(10, 10, 20, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .fade-in {

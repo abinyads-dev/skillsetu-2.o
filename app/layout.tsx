@@ -3,6 +3,7 @@ import Link from 'next/link';
 import './globals.css';
 import { FloatingAssistant } from '../components/FloatingAssistant';
 import { Providers } from '../components/Providers';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 export const metadata: Metadata = {
   title: 'SkillSetu AI',
@@ -39,12 +40,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </Link>
                 ))}
               </nav>
-              <Link
-                href="/upload"
-                className="rounded-full bg-cyan-500/15 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
-              >
-                Upload document
-              </Link>
+              <div className="flex items-center gap-3">
+                <ThemeToggle />
+                <Link
+                  href="/upload"
+                  className="rounded-full bg-cyan-500/15 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+                >
+                  Upload document
+                </Link>
+              </div>
             </div>
           </header>
           {children}

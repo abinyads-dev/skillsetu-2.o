@@ -72,5 +72,45 @@
     "action": "deleted",
     "timestamp": "2026-04-04T10:41:10.270Z",
     "details": {}
+  },
+  {
+    "id": "1775301478778",
+    "documentId": "1775301477252",
+    "action": "created",
+    "timestamp": "2026-04-04T11:17:58.778Z",
+    "details": {
+      "language": "Tamil",
+      "originalName": "emotica-ai api.txt",
+      "fileType": "txt"
+    }
+  },
+  {
+    "id": "1775303523383",
+    "documentId": "1775299206440",
+    "action": "deleted",
+    "timestamp": "2026-04-04T11:52:03.383Z",
+    "details": {}
+  },
+  {
+    "id": "1775314528180",
+    "documentId": "1775314527370",
+    "action": "created",
+    "timestamp": "2026-04-04T14:55:28.180Z",
+    "details": {
+      "language": "Tamil",
+      "originalName": "SOLAR CELL.pdf",
+      "fileType": "pdf"
+    }
+  },
+  {
+    "id": "1775314550978",
+    "documentId": "1775314550899",
+    "action": "created",
+    "timestamp": "2026-04-04T14:55:50.978Z",
+    "details": {
+      "language": "Hindi",
+      "originalName": "SOLAR CELL.pdf",
+      "fileType": "pdf"
+    }
   }
 ]

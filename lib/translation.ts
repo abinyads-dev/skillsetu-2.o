@@ -18,16 +18,55 @@ const languageCodes: { [key: string]: string } = {
 
 export async function translateText(text: string, targetLanguage: string): Promise<string> {
   try {
-    // For demo purposes, if no Google Cloud credentials, use a simple placeholder
-    if (!process.env.GOOGLE_CLOUD_PROJECT_ID) {
-      console.log('No Google Cloud credentials found, using placeholder translation');
-      return simulateTranslation(text, targetLanguage);
+    // Try Google Cloud first
+    if (process.env.GOOGLE_CLOUD_PROJECT_ID) {
+      const targetCode = languageCodes[targetLanguage] || 'en';
+      const [translation] = await translate.translate(text, targetCode);
+      return translation;
     }
 
-    const targetCode = languageCodes[targetLanguage] || 'en';
+    // Fallback to OpenAI
+    if (process.env.OPENAI_API_KEY) {
+      const apiBase = process.env.OPENAI_API_BASE?.replace(/\/$/, '') || 'https://api.openai.com/v1';
+      const model = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
+      const response = await fetch(`${apiBase}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content: 'You are a translation assistant. Translate the provided text accurately to the target language. Return ONLY the translated text, no explanations.',
+            },
+            {
+              role: 'user',
+              content: `Translate to ${targetLanguage}:\n\n${text}`,
+            },
+          ],
+          temperature: 0.2,
+          max_tokens: 2048,
+        }),
+      });
 
-    const [translation] = await translate.translate(text, targetCode);
-    return translation;
+      if (!response.ok) {
+        const err = await response.text();
+        throw new Error(`OpenAI translation failed: ${response.status} ${err}`);
+      }
+
+      const data = await response.json();
+      const translated = data.choices?.[0]?.message?.content?.trim();
+      if (!translated) {
+        throw new Error('OpenAI returned empty translation');
+      }
+      return translated;
+    }
+
+    console.log('No translation credentials found, using placeholder translation');
+    return simulateTranslation(text, targetLanguage);
   } catch (error) {
     console.error('Translation error:', error);
     // Fallback to placeholder translation
