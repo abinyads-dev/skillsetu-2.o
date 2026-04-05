@@ -1,11 +1,20 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 
-const apiKey = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
+const apiKey = process.env.OPENROUTER_API_KEY;
 
 export async function POST(request: NextRequest) {
   try {
-    const requestData = await request.json();
+    let requestData;
+
+    try {
+      requestData = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid or missing JSON body" },
+        { status: 400 }
+      );
+    }
+
     const system = typeof requestData.system === 'string' ? requestData.system.trim() : '';
     const user = typeof requestData.user === 'string' ? requestData.user.trim() : '';
 
@@ -14,48 +23,50 @@ export async function POST(request: NextRequest) {
     }
 
     if (!apiKey) {
-      return NextResponse.json({ error: 'GEMINI_API_KEY is not set. The chatbot needs a valid API key to answer.' }, { status: 500 });
+      return NextResponse.json({ error: 'OPENROUTER_API_KEY is not set.' }, { status: 500 });
     }
 
     const systemPrompt =
-      system?.trim() ||
-      'You are SkillSetu Helper, a vocational training assistant for vocational training and localization. Provide concise, practical advice and answer in clear, direct language. Focus on learner success, terminology preservation, and conversion best practices.';
-    const promptText = `${systemPrompt}\n\nUser: ${user}\nAssistant:`;
+      system ||
+      'You are SkillSetu Helper, a vocational training assistant.';
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        instances: [{ content: promptText }],
-        parameters: {
-          temperature: 0.25,
-          maxOutputTokens: 450,
-          topP: 0.95,
-          candidateCount: 1,
-        },
+        model: "openai/gpt-3.5-turbo", // 🔥 FIXED MODEL
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: user }
+        ],
       }),
     });
 
+    const data = await response.json();
+
+    // 🔍 DEBUG LOG (check terminal if needed)
+    console.log("OPENROUTER RESPONSE:", data);
+
     if (!response.ok) {
-      const errorText = await response.text();
-      return NextResponse.json({ error: 'Gemini API error', details: errorText }, { status: response.status });
+      return NextResponse.json(
+        { error: "OpenRouter error", details: data },
+        { status: 500 }
+      );
     }
 
-    const json = await response.json();
-    const candidate = json?.candidates?.[0];
-    const reply =
-      candidate?.content?.[0]?.text ||
-      candidate?.content?.parts?.[0]?.text ||
-      candidate?.content?.parts?.map((part: any) => part.text).join('') ||
-      candidate?.text ||
-      'No response from model.';
+    const reply = data?.choices?.[0]?.message?.content;
 
-    return NextResponse.json({ reply });
+    return NextResponse.json({
+      reply: reply || "No response from AI"
+    });
 
   } catch (error) {
-    const details = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: 'Assistant request failed', details }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Assistant failed', details: String(error) },
+      { status: 500 }
+    );
   }
 }

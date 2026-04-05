@@ -10,63 +10,57 @@ const LANGUAGE_CODES: Record<string, string> = {
   Bengali: 'Bengali (বাংলা)',
 };
 
-async function translateWithGemini(text: string, targetLanguage: string): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash-lite';
+async function translateWithOpenRouter(text: string, targetLanguage: string): Promise<string> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
 
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set.');
+  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set.');
 
   const languageLabel = LANGUAGE_CODES[targetLanguage] ?? targetLanguage;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: {
-          parts: [
-            {
-              text: `You are a professional translator specializing in Indian regional languages for vocational education content.
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'mistralai/mistral-7b-instruct',
+      messages: [
+        {
+          role: 'system',
+          content: `You are a professional translator specializing in Indian regional languages for vocational education content.
 Translate the provided text accurately to ${languageLabel}.
 Preserve formatting, technical terms, and structure.
 Return ONLY the translated text, no explanations or preamble.`,
-            },
-          ],
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `Translate the following text to ${languageLabel}:
+        {
+          role: 'user',
+          content: `Translate the following text to ${languageLabel}:
 
-${text}` }],
-          },
-        ],
-        generationConfig: {
-          maxOutputTokens: 2048,
-          temperature: 0.2,
+${text}`,
         },
-      }),
-    },
-  );
+      ],
+      temperature: 0.2,
+      max_tokens: 2048,
+    }),
+  });
 
   if (!response.ok) {
     const err = await response.text();
-    throw new Error(`Gemini API error ${response.status}: ${err}`);
+    throw new Error(`OpenRouter API error ${response.status}: ${err}`);
   }
 
   const data = await response.json();
-  const translated: string =
-    data.candidates?.[0]?.content?.parts?.map((p: { text: string }) => p.text).join('') ?? '';
+  const translated: string = data.choices?.[0]?.message?.content?.trim() ?? '';
 
-  if (!translated) throw new Error('Empty translation response from Gemini.');
+  if (!translated) throw new Error('Empty translation response from OpenRouter.');
   return translated;
 }
 
 async function translateDocument(text: string, targetLanguage: string): Promise<{ result: string; error?: string }> {
   try {
-    if (process.env.GEMINI_API_KEY) {
-      const translated = await translateWithGemini(text, targetLanguage);
+    if (process.env.OPENROUTER_API_KEY) {
+      const translated = await translateWithOpenRouter(text, targetLanguage);
       return { result: translated };
     }
 
@@ -75,7 +69,7 @@ async function translateDocument(text: string, targetLanguage: string): Promise<
   } catch (firstError) {
     try {
       const translated = await translateText(text, targetLanguage);
-      return { result: translated, error: `Gemini fallback: ${String(firstError)}` };
+      return { result: translated, error: `OpenRouter fallback: ${String(firstError)}` };
     } catch (fallbackError) {
       console.error('Translation fallback error:', fallbackError);
       return {

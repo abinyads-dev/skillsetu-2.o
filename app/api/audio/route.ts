@@ -1,52 +1,103 @@
 import { NextRequest, NextResponse } from 'next/server';
-
-export async function GET(request: NextRequest) {
-  // This endpoint would serve audio files
-  // For now, returning a sample audio URL
-  // In production, you would:
-  // 1. Generate audio from text using a TTS API (e.g., Google Cloud TTS, AWS Polly)
-  // 2. Stream an audio file from storage
-  // 3. Return a pre-generated audio buffer
-
-  return NextResponse.json(
-    { error: 'Audio endpoint not configured' },
-    { status: 501 }
-  );
-}
+import path from 'node:path';
+import {
+  ACCEPTED_AUDIO_EXTENSIONS,
+  MAX_MEDIA_BYTES,
+  buildSafeName,
+  cleanupOldMedia,
+  savePublicFile,
+  transcribeAudioBuffer,
+  translateMediaText,
+} from '../../../lib/media';
 
 export async function POST(request: NextRequest) {
-  try {
-    const { text, language } = await request.json();
+  const formData = await request.formData();
+  const file = formData.get('file');
+  const language = formData.get('language');
 
-    if (!text) {
-      return NextResponse.json({ error: 'Text is required' }, { status: 400 });
+  if (!file || typeof language !== 'string') {
+    return NextResponse.json(
+      { error: 'Audio file and target language are required.' },
+      { status: 400 }
+    );
+  }
+
+  if (!(file instanceof Blob)) {
+    return NextResponse.json(
+      { error: 'Invalid audio upload.' },
+      { status: 400 }
+    );
+  }
+
+  await cleanupOldMedia();
+
+  const fileName =
+    file instanceof File ? file.name : `audio-${Date.now()}.wav`;
+
+  const extension = path.extname(fileName).slice(1).toLowerCase();
+
+  if (!ACCEPTED_AUDIO_EXTENSIONS.includes(extension)) {
+    return NextResponse.json(
+      { error: 'Unsupported audio format.' },
+      { status: 400 }
+    );
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  if (buffer.length > MAX_MEDIA_BYTES) {
+    return NextResponse.json(
+      { error: 'Audio exceeds maximum size.' },
+      { status: 413 }
+    );
+  }
+
+  try {
+    console.log("📁 File:", fileName);
+    console.log("📦 Size:", buffer.length);
+
+    // 🎧 Save audio (optional)
+    const audioFileName = `${buildSafeName('audio', fileName)}.${extension}`;
+    const audioUrl = await savePublicFile(audioFileName, buffer);
+
+    // 🧠 FIX: get object result
+    const result = await transcribeAudioBuffer(buffer, fileName);
+
+    const transcript = result.transcript;
+    const detectedLanguage = result.detectedLanguage;
+
+    console.log("📝 Transcript:", transcript);
+    console.log("🌐 Detected Language:", detectedLanguage);
+
+    // ✅ Handle empty transcript
+    if (!transcript || transcript.length === 0) {
+      return NextResponse.json({
+        success: false,
+        message: "No speech detected in audio",
+      });
     }
 
-    // For now, we'll simulate audio generation
-    // In production, integrate with a TTS service like:
-    // - Google Cloud Text-to-Speech
-    // - AWS Polly
-    // - Azure Speech Services
-    // - ElevenLabs
-    // - OpenAI TTS
+    // 🌍 Translate
+    const translation = await translateMediaText(transcript, language);
 
-    // Simulate processing time
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    // Return a mock audio URL
-    // In production, this would be the actual generated audio file URL
-    const mockAudioUrl = `/api/audio/sample-${language.toLowerCase()}.mp3`;
+    console.log("🌍 Translation:", translation);
 
     return NextResponse.json({
-      audioUrl: mockAudioUrl,
-      message: 'Audio generated successfully',
-      language,
-      textLength: text.length,
+      success: true,
+      transcript,
+      translation,
+      detectedLanguage,
+      message: 'Audio transcription completed',
     });
+
   } catch (error) {
-    console.error('Audio generation error:', error);
+    const errorMessage =
+      error instanceof Error ? error.message : String(error);
+
+    console.error('❌ Audio processing failed:', errorMessage);
+
     return NextResponse.json(
-      { error: 'Failed to generate audio' },
+      { error: `Audio processing failed: ${errorMessage}` },
       { status: 500 }
     );
   }

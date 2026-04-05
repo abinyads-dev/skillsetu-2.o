@@ -2,30 +2,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { GoogleAIFileManager } from '@google/generative-ai/server';
-import { translateText } from './translation';
 
 export const MEDIA_OUTPUT_DIR = path.join(process.cwd(), 'public', 'processed');
 export const TEMP_MEDIA_DIR = path.join(os.tmpdir(), 'skillsetu-media');
-export const MAX_MEDIA_BYTES = 500 * 1024 * 1024;
+
+export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+
 export const ACCEPTED_AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'flac', 'aac', 'ogg'];
 export const ACCEPTED_VIDEO_EXTENSIONS = ['mp4', 'avi', 'mov', 'webm'];
 
 function getFfmpegPath() {
-  const platform = os.platform();
-  const arch = os.arch();
-  const binary = platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
-  const installerPath = path.join(process.cwd(), 'node_modules', '@ffmpeg-installer', `${platform}-${arch}`, binary);
-
-  try {
-    // Check if the ffmpeg installer binary exists
-    fs.access(installerPath);
-    return installerPath;
-  } catch {
-    console.warn('Unable to find @ffmpeg-installer ffmpeg binary, falling back to system ffmpeg');
-    return 'ffmpeg';
-  }
+  return 'ffmpeg';
 }
 
 const ffmpegPath = getFfmpegPath();
@@ -58,19 +45,23 @@ export async function saveTempFile(fileName: string, buffer: Buffer) {
 
 export async function cleanupOldMedia(hours = 6) {
   const cutoff = Date.now() - hours * 60 * 60 * 1000;
+
   for (const directory of [MEDIA_OUTPUT_DIR, TEMP_MEDIA_DIR]) {
     try {
       await ensureDirectory(directory);
       const entries = await fs.readdir(directory, { withFileTypes: true });
+
       await Promise.all(
         entries.map(async (entry) => {
           if (!entry.isFile()) return;
+
           const filePath = path.join(directory, entry.name);
           const stat = await fs.stat(filePath);
+
           if (stat.mtimeMs < cutoff) {
             await fs.unlink(filePath);
           }
-        }),
+        })
       );
     } catch (error) {
       console.warn('Media cleanup failed:', error);
@@ -80,20 +71,19 @@ export async function cleanupOldMedia(hours = 6) {
 
 export async function execFfmpeg(args: string[]) {
   return new Promise<void>((resolve, reject) => {
-    const process = spawn(ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const process = spawn(ffmpegPath, args);
+
     let stderr = '';
 
     process.stderr.on('data', (chunk) => {
       stderr += chunk.toString();
     });
 
-    process.on('error', (error) => reject(error));
+    process.on('error', reject);
+
     process.on('close', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`ffmpeg exited with ${code}: ${stderr}`));
-      }
+      if (code === 0) resolve();
+      else reject(new Error(`ffmpeg exited with ${code}: ${stderr}`));
     });
   });
 }
@@ -105,20 +95,22 @@ export function buildSrt(transcript: string, maxWords = 10, intervalSeconds = 4)
   const words = normalized.split(' ');
   const segments = [];
 
-  for (let index = 0; index < words.length; index += maxWords) {
-    const segmentWords = words.slice(index, index + maxWords);
-    const startSeconds = Math.floor((index / maxWords) * intervalSeconds);
-    const endSeconds = startSeconds + intervalSeconds;
+  for (let i = 0; i < words.length; i += maxWords) {
+    const chunk = words.slice(i, i + maxWords);
+
+    const start = Math.floor((i / maxWords) * intervalSeconds);
+    const end = start + intervalSeconds;
+
     segments.push({
       id: segments.length + 1,
-      start: formatSrtTimestamp(startSeconds),
-      end: formatSrtTimestamp(endSeconds),
-      text: segmentWords.join(' '),
+      start: formatSrtTimestamp(start),
+      end: formatSrtTimestamp(end),
+      text: chunk.join(' '),
     });
   }
 
   return segments
-    .map((segment) => `${segment.id}\n${segment.start} --> ${segment.end}\n${segment.text}`)
+    .map((s) => `${s.id}\n${s.start} --> ${s.end}\n${s.text}`)
     .join('\n\n');
 }
 
@@ -126,147 +118,131 @@ function formatSrtTimestamp(seconds: number) {
   const hh = Math.floor(seconds / 3600);
   const mm = Math.floor((seconds % 3600) / 60);
   const ss = Math.floor(seconds % 60);
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')},000`;
+
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(
+    2,
+    '0'
+  )}:${String(ss).padStart(2, '0')},000`;
 }
 
-function languageDisplayName(language: string) {
-  const normalized = language.trim().toLowerCase();
-  const mapping: Record<string, string> = {
-    en: 'English',
-    english: 'English',
-    hi: 'Hindi',
-    hindi: 'Hindi',
-    es: 'Spanish',
-    spanish: 'Spanish',
-    fr: 'French',
-    french: 'French',
-    de: 'German',
-    german: 'German',
-    it: 'Italian',
-    italian: 'Italian',
-    pt: 'Portuguese',
-    portuguese: 'Portuguese',
-    ja: 'Japanese',
-    japanese: 'Japanese',
-    ko: 'Korean',
-    korean: 'Korean',
-    zh: 'Chinese',
-    chinese: 'Chinese',
-  };
-  return mapping[normalized] || language;
-}
+//
+// 🎧 TRANSCRIPTION (FINAL FIXED - DEEPGRAM)
+//
+export async function transcribeAudioBuffer(
+  buffer: Buffer,
+  fileName: string
+) {
+  const apiKey = process.env.DEEPGRAM_API_KEY;
 
-function getAudioMimeType(fileName: string) {
-  const extension = path.extname(fileName).toLowerCase();
-  switch (extension) {
-    case '.wav':
-      return 'audio/wav';
-    case '.mp3':
-      return 'audio/mpeg';
-    case '.flac':
-      return 'audio/flac';
-    case '.aac':
-      return 'audio/aac';
-    case '.m4a':
-      return 'audio/mp4';
-    case '.ogg':
-      return 'audio/ogg';
-    default:
-      return 'application/octet-stream';
-  }
-}
-
-function getTextFromCandidate(candidate: any) {
-  if (!candidate?.content?.parts) return '';
-  return candidate.content.parts
-    .filter((part: any) => typeof part.text === 'string')
-    .map((part: any) => part.text)
-    .join('')
-    .trim();
-}
-
-export async function transcribeAudioBuffer(buffer: Buffer, fileName: string, language: string = 'en') {
-  const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!geminiKey) {
-    return `[Simulated transcription for ${fileName}. Set GEMINI_API_KEY to enable Gemini transcription.]`;
+  if (!apiKey) {
+    throw new Error('Missing DEEPGRAM_API_KEY');
   }
 
-  const mimeType = getAudioMimeType(fileName);
-  const ai = new GoogleGenerativeAI(geminiKey);
-  const fileManager = new GoogleAIFileManager(geminiKey);
-  const uploadResponse = await fileManager.uploadFile(buffer, {
-    mimeType,
-    displayName: fileName,
-  });
+  function getMimeType(fileName: string) {
+    const ext = fileName.split('.').pop()?.toLowerCase();
 
-  const uploadedFile = uploadResponse.file;
-  if (!uploadedFile?.uri) {
-    throw new Error('Gemini file upload failed: missing file URI');
-  }
-
-  const maxPoll = 10;
-  let fileState = uploadedFile.state;
-  let fileMetadata = uploadedFile;
-
-  for (let i = 0; i < maxPoll && fileState !== 'ACTIVE'; i += 1) {
-    if (fileState === 'FAILED') {
-      throw new Error('Gemini file upload processing failed.');
+    switch (ext) {
+      case 'mp3': return 'audio/mpeg';
+      case 'wav': return 'audio/wav';
+      case 'm4a': return 'audio/mp4';
+      case 'aac': return 'audio/aac';
+      case 'ogg': return 'audio/ogg';
+      case 'flac': return 'audio/flac';
+      default: return 'application/octet-stream';
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    fileMetadata = await fileManager.getFile(uploadedFile.name);
-    fileState = fileMetadata.state;
   }
 
-  if (fileState !== 'ACTIVE') {
-    throw new Error('Gemini file upload did not become active in time.');
+  const mimeType = getMimeType(fileName);
+
+  console.log("🎧 MIME type:", mimeType);
+  console.log("📦 Buffer size:", buffer.length);
+
+  const response = await fetch(
+    `https://api.deepgram.com/v1/listen?model=nova-2&detect_language=true&punctuate=true&smart_format=true`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        'Content-Type': mimeType,
+      },
+      body: new Uint8Array(buffer),
+    }
+  );
+
+  const data = await response.json();
+
+  console.log("🧠 Deepgram response:", JSON.stringify(data, null, 2));
+
+  if (!response.ok) {
+    throw new Error('Deepgram transcription failed');
   }
 
-  const model = ai.getGenerativeModel({ model: 'gemini-1.5-flash' });
-  const targetLanguageName = languageDisplayName(language);
-  const prompt = `Transcribe the attached audio file into ${targetLanguageName}. Return only the transcription text and do not add any commentary.`;
+  const transcript =
+    data?.results?.channels?.[0]?.alternatives?.[0]?.transcript || '';
 
-  try {
-    const result = await model.generateContent([
-      { text: prompt },
-      { fileData: { fileUri: fileMetadata.uri, mimeType } },
-    ]);
+  const detectedLanguage =
+    data?.results?.channels?.[0]?.detected_language || 'unknown';
 
-    const transcript = getTextFromCandidate(result.response.candidates?.[0]) || '';
-    return transcript;
-  } catch (error) {
-    console.error('Gemini transcription failed:', error);
-    throw new Error(`Gemini transcription failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  return {
+    transcript: transcript.trim(),
+    detectedLanguage,
+  };
 }
 
+//
+// 🌍 TRANSLATION
+//
 export async function translateMediaText(text: string, targetLanguage: string) {
   if (!text.trim()) return '';
-  return translateText(text, targetLanguage);
+
+  const apiKey = process.env.OPENROUTER_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("Missing OPENROUTER_API_KEY");
+  }
+
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "openai/gpt-3.5-turbo",
+      messages: [
+        {
+          role: "user",
+          content: `Translate the following text into ${targetLanguage}. Only return translated text:\n\n${text}`
+        }
+      ],
+    }),
+  });
+
+  const data = await response.json();
+
+  return data?.choices?.[0]?.message?.content || '';
 }
 
-export async function burnSubtitlesToVideo(inputPath: string, subtitlePath: string, outputPath: string) {
-  const subtitleFilter = `subtitles=${normalizeVideoPath(subtitlePath)}:force_style='FontName=Arial,FontSize=24,PrimaryColour=&HFFFFFF&,OutlineColour=&H000000&,BorderStyle=1,Shadow=2'`;
-  await execFfmpeg([
-    '-y',
-    '-i',
-    inputPath,
-    '-vf',
-    subtitleFilter,
-    '-c:v',
-    'libx264',
-    '-preset',
-    'fast',
-    '-crf',
-    '23',
-    '-c:a',
-    'aac',
-    '-b:a',
-    '160k',
-    outputPath,
-  ]);
+//
+// 🔊 TEXT TO SPEECH (OPTIONAL - can ignore)
+//
+export async function textToSpeech(text: string) {
+  const apiKey = process.env.DEEPGRAM_API_KEY;
+
+  const response = await fetch("https://api.deepgram.com/v1/speak?model=aura-asteria-en", {
+    method: "POST",
+    headers: {
+      "Authorization": `Token ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ text }),
+  });
+
+  const arrayBuffer = await response.arrayBuffer();
+  return Buffer.from(arrayBuffer);
 }
 
 export function buildSafeName(prefix: string, originalName: string) {
-  const safeOriginal = originalName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
-  return `${prefix}-${Date.now()}-${randomSuffix()}-${safeOriginal}`;
+  const safe = originalName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+  return `${prefix}-${Date.now()}-${randomSuffix()}-${safe}`;
 }
