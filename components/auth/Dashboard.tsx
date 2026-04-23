@@ -6,7 +6,6 @@ import { ArrowRight, BookOpen, CloudUpload, Headphones, Sparkles } from 'lucide-
 import { useRouter } from 'next/navigation';
 import { PageShell } from '../../components/PageShell';
 import { StatCard } from '../../components/StatCard';
-import { AudioPlayer } from '../../components/AudioPlayer';
 import { listenToAuthState, logout } from './Firebase';
 import { User } from 'firebase/auth';
 
@@ -171,9 +170,10 @@ export default function DashboardPage() {
             </button>
 
             <button
+              title="Continue your last learning session"
               onClick={() => {
                 addActivity('Resumed learning session');
-                router.push('/history');
+                router.push('/quizzes');
               }}
               className="group relative overflow-hidden rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 p-4 text-left transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-cyan-500/25"
             >

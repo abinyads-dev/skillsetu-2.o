@@ -16,11 +16,15 @@ import {
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get('file');
-  const language = formData.get('language');
+  const languageValue = formData.get('language');
+  const domainValue = formData.get('domain');
 
-  if (!file || typeof language !== 'string') {
+  if (!file || typeof languageValue !== 'string') {
     return NextResponse.json({ error: 'Video file and target language are required.' }, { status: 400 });
   }
+
+  const language: string = languageValue;
+  const domain: string = typeof domainValue === 'string' ? domainValue : 'General';
 
   if (!(file instanceof Blob)) {
     return NextResponse.json({ error: 'Invalid video upload.' }, { status: 400 });
@@ -44,8 +48,8 @@ export async function POST(request: NextRequest) {
     const inputName = `${buildSafeName('video-input', fileName)}.${extension}`;
     const tempInputPath = await saveTempFile(inputName, buffer);
 
-    const transcript = await transcribeAudioBuffer(buffer, fileName);
-    const translation = await translateMediaText(transcript, language);
+    const { transcript } = await transcribeAudioBuffer(buffer, fileName);
+    const translation = await translateMediaText(transcript, language, domain);
     const subtitleText = buildSrt(translation || transcript, 10, 4);
 
     const subtitleName = `${buildSafeName('subtitle', fileName)}.srt`;

@@ -13,14 +13,18 @@ import {
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get('file');
-  const language = formData.get('language');
+  const languageValue = formData.get('language');
+  const domainValue = formData.get('domain');
 
-  if (!file || typeof language !== 'string') {
+  if (!file || typeof languageValue !== 'string') {
     return NextResponse.json(
       { error: 'Audio file and target language are required.' },
       { status: 400 }
     );
   }
+
+  const language: string = languageValue;
+  const domain: string = typeof domainValue === 'string' ? domainValue : 'General';
 
   if (!(file instanceof Blob)) {
     return NextResponse.json(
@@ -78,7 +82,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 🌍 Step 2: Translation
-    const translation = await translateMediaText(transcript, language);
+    const translation = await translateMediaText(transcript, language as string, domain);
 
     return NextResponse.json({
       success: true,

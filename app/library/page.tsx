@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, FileText, RefreshCcw, Trash2, Plus, Cloud, ChevronDown } from 'lucide-react';
+import { Download, FileText, RefreshCcw, Trash2, Plus, Cloud, ChevronDown, Brain } from 'lucide-react';
 import { PageShell } from '../../components/PageShell';
+import QuizPreview from '../../components/QuizPreview';
 
 interface DocumentFile {
   id: string;
@@ -21,6 +22,13 @@ export default function LibraryPage() {
   const [translating, setTranslating] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
+  const [generatingQuiz, setGeneratingQuiz] = useState<string | null>(null);
+  const [quizPreview, setQuizPreview] = useState<{
+    questions: any[];
+    documentTitle: string;
+    language: string;
+    documentId: string;
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -34,7 +42,10 @@ export default function LibraryPage() {
           setDocuments(data.documents || []);
         }
       } catch (err) {
-        console.error('Failed to load documents:', err);
+        // Don't log AbortError as it's expected when component unmounts
+        if (err instanceof Error && err.name !== 'AbortError') {
+          console.error('Failed to load documents:', err);
+        }
         if (isMounted) {
           // Try localStorage fallback
           const backup = localStorage.getItem('skillsetu_documents_backup');
@@ -124,6 +135,67 @@ export default function LibraryPage() {
       alert('Translation processing started.');
       setTranslating(null);
     }
+  };
+
+  const handleGenerateQuiz = async (doc: DocumentFile) => {
+    setGeneratingQuiz(doc.id);
+    try {
+      const documentIdToSend = String(doc.id ?? '').trim();
+      if (!documentIdToSend) {
+        throw new Error('Invalid document ID. Please refresh and try again.');
+      }
+      const response = await fetch('/api/generate-quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentId: documentIdToSend,
+          numQuestions: 3,
+          difficulty: 'medium',
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to generate quiz');
+      }
+
+      const data = await response.json();
+
+      setQuizPreview({
+        questions: data.questions,
+        documentTitle: data.documentTitle,
+        language: data.language,
+        documentId: doc.id,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to generate quiz';
+      console.error('Quiz generation error:', error);
+      alert(`Failed to generate quiz: ${message}`);
+    } finally {
+      setGeneratingQuiz(null);
+    }
+  };
+
+  const handleSaveQuiz = async (quizData: { title: string; questions: any[]; difficulty: string }) => {
+    if (!quizPreview) return;
+
+    const response = await fetch('/api/save-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        documentId: quizPreview.documentId,
+        quizData,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to save quiz');
+    }
+  };
+
+  const handleCloseQuizPreview = () => {
+    setQuizPreview(null);
   };
 
   const filteredDocs = documents.filter((doc) =>
@@ -248,20 +320,42 @@ export default function LibraryPage() {
                     </button>
                   </div>
 
-                  <button
-                    onClick={() => handleTranslate(doc)}
-                    disabled={translating === doc.id}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:border-cyan-300/50 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <RefreshCcw className={`h-4 w-4 ${translating === doc.id ? 'animate-spin' : ''}`} />
-                    {translating === doc.id ? 'Processing...' : 'Translate & Re-use'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleGenerateQuiz(doc)}
+                      disabled={generatingQuiz === doc.id}
+                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-gradient-to-r from-purple-500/10 to-cyan-500/10 px-4 py-2.5 text-sm font-medium text-white transition hover:border-purple-300/50 hover:from-purple-500/20 hover:to-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Brain className={`h-4 w-4 ${generatingQuiz === doc.id ? 'animate-pulse' : ''}`} />
+                      {generatingQuiz === doc.id ? 'Generating...' : 'Generate Quiz'}
+                    </button>
+
+                    <button
+                      onClick={() => handleTranslate(doc)}
+                      disabled={translating === doc.id}
+                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-white transition hover:border-cyan-300/50 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <RefreshCcw className={`h-4 w-4 ${translating === doc.id ? 'animate-spin' : ''}`} />
+                      {translating === doc.id ? 'Processing...' : 'Translate & Re-use'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {quizPreview && (
+        <QuizPreview
+          questions={quizPreview.questions}
+          documentTitle={quizPreview.documentTitle}
+          language={quizPreview.language}
+          onSave={handleSaveQuiz}
+          onClose={handleCloseQuizPreview}
+          isLoading={generatingQuiz === quizPreview.documentId}
+        />
+      )}
     </PageShell>
   );
 }

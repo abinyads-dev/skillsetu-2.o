@@ -1,55 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { promises as fs } from 'fs';
-import path from 'path';
+import { DocumentMetadata, loadDocuments, saveDocuments } from '../../../lib/documents';
 
-interface DocumentMetadata {
-  id: string;
-  name: string;
-  originalName: string;
-  language: string;
-  date: string;
-  status: string;
-  transcript: string;
-  fileContent: string;
-  fileType: string;
-}
-
-// File-based persistent storage
-const DOCUMENTS_FILE = path.join(process.cwd(), 'data', 'documents.json');
-
-async function ensureDataDir() {
-  try {
-    await fs.mkdir(path.dirname(DOCUMENTS_FILE), { recursive: true });
-  } catch (error) {
-    console.error('Failed to create data directory:', error);
-  }
-}
-
-async function loadDocuments(): Promise<DocumentMetadata[]> {
-  try {
-    await ensureDataDir();
-    const data = await fs.readFile(DOCUMENTS_FILE, 'utf-8');
-    return JSON.parse(data);
-  } catch (error) {
-    // File doesn't exist yet or is corrupted, return empty array
-    return [];
-  }
-}
-
-async function saveDocuments(documents: DocumentMetadata[]): Promise<void> {
-  try {
-    await ensureDataDir();
-    await fs.writeFile(DOCUMENTS_FILE, JSON.stringify(documents, null, 2));
-  } catch (error) {
-    console.error('Failed to save documents:', error);
-    throw error;
-  }
-}
+// File-based persistent storage is handled in lib/documents.ts
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, name, language, transcript, fileContent, fileType } = body;
+    const { id, name, originalName, language, transcript, extractedText, fileContent, fileType, status } = body;
 
     if (!id || !name || !language) {
       return NextResponse.json(
@@ -61,11 +18,12 @@ export async function POST(request: NextRequest) {
     const document: DocumentMetadata = {
       id: id || String(Date.now()),
       name,
-      originalName: name,
+      originalName: originalName || name,
       language,
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' }),
-      status: 'READY',
+      status: status || 'READY',
       transcript: transcript || '',
+      extractedText: extractedText || transcript || '',
       fileContent: fileContent || '',
       fileType: fileType || 'txt',
     };
@@ -74,7 +32,7 @@ export async function POST(request: NextRequest) {
     const documents = await loadDocuments();
     
     // Check for duplicate documents (same name, language, and content)
-    const existingDoc = documents.find(d => 
+    const existingDoc = documents.find((d) => 
       d.name === document.name && 
       d.language === document.language && 
       d.fileContent === document.fileContent

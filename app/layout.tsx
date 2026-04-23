@@ -15,6 +15,7 @@ const navLinks = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/upload', label: 'Upload' },
   { href: '/library', label: 'Library' },
+  { href: '/quizzes', label: 'Quizzes' },
   { href: '/history', label: 'History' },
   { href: '/testimonials', label: 'Testimonials' },
 ];

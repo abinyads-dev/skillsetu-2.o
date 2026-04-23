@@ -1,7 +1,8 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import mammoth from 'mammoth';
-import pdfParse from 'pdf-parse';
 import { translateText } from '../../../lib/translation';
+import { extractTextWithOcrFallback } from '../../../lib/ocr';
+import { persistDocument } from '../../../lib/documents';
 
 const LANGUAGE_CODES: Record<string, string> = {
   Tamil: 'Tamil (தமிழ்)',
@@ -57,18 +58,18 @@ ${text}`,
   return translated;
 }
 
-async function translateDocument(text: string, targetLanguage: string): Promise<{ result: string; error?: string }> {
+async function translateDocument(text: string, targetLanguage: string, domain?: string): Promise<{ result: string; error?: string }> {
   try {
     if (process.env.OPENROUTER_API_KEY) {
       const translated = await translateWithOpenRouter(text, targetLanguage);
       return { result: translated };
     }
 
-    const translated = await translateText(text, targetLanguage);
+    const translated = await translateText(text, targetLanguage, domain);
     return { result: translated };
   } catch (firstError) {
     try {
-      const translated = await translateText(text, targetLanguage);
+      const translated = await translateText(text, targetLanguage, domain);
       return { result: translated, error: `OpenRouter fallback: ${String(firstError)}` };
     } catch (fallbackError) {
       console.error('Translation fallback error:', fallbackError);
@@ -83,64 +84,154 @@ async function translateDocument(text: string, targetLanguage: string): Promise<
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get('file');
-  const language = formData.get('language');
+  const languageValue = formData.get('language');
+  const domainValue = formData.get('domain');
 
-  if (!file || typeof language !== 'string') {
+  if (!file || typeof languageValue !== 'string') {
     return NextResponse.json({ error: 'File and language are required.' }, { status: 400 });
   }
+
+  const language: string = languageValue;
+  const domain: string = typeof domainValue === 'string' ? domainValue : 'General';
 
   if (!(file instanceof Blob)) {
     return NextResponse.json({ error: 'Invalid file upload.' }, { status: 400 });
   }
 
+  // File type validation
+  const allowedTypes = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain'
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    return NextResponse.json({ error: 'Only PDF, DOC, DOCX, and TXT files are allowed.' }, { status: 400 });
+  }
+
   const fileName = file instanceof File ? file.name : 'document';
   const buffer = Buffer.from(await file.arrayBuffer());
-  let transcript = '';
 
+  // Validate buffer
+  if (!buffer || buffer.length === 0) {
+    return NextResponse.json({
+      error: 'Empty or invalid file. Please upload a valid file.',
+      progress: 0,
+      stage: 'File validation failed'
+    }, { status: 400 });
+  }
+
+  // PART 5: FILE SIZE VALIDATION - Check before processing
+  const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+  if (buffer.length > MAX_FILE_SIZE) {
+    return NextResponse.json({
+      error: `File too large. Maximum size is ${Math.round(MAX_FILE_SIZE / 1024 / 1024)}MB. Please upload a smaller file.`,
+      progress: 0,
+      stage: 'File validation failed'
+    }, { status: 400 });
+  }
+
+  // Track extraction progress
+  let lastProgress = 0;
+  let lastStage = 'Starting extraction...';
+
+  let extractedResult;
   try {
-    if (fileName.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
-      const parsed = await pdfParse(buffer as any);
-      transcript = parsed.text ?? '';
-    } else if (
-      fileName.toLowerCase().endsWith('.docx') ||
-      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-    ) {
-      const result = await mammoth.extractRawText({ buffer });
-      transcript = result.value ?? '';
-    } else {
-      transcript = buffer.toString('utf8');
-    }
+    // Add overall timeout for the entire extraction process (4 minutes)
+    const extractionTimeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Text extraction timed out after 4 minutes. The file may be too complex or large.')), 240000)
+    );
+
+    const extractionPromise = extractTextWithOcrFallback(
+      buffer,
+      fileName,
+      file.type,
+      (progress, stage) => {
+        lastProgress = progress;
+        lastStage = stage;
+        console.log(`[Upload Progress] ${progress}% - ${stage}`);
+      }
+    );
+
+    extractedResult = await Promise.race([extractionPromise, extractionTimeout]);
   } catch (error) {
+    console.error('Text extraction error:', error);
+    const errorMessage = String(error);
+    let statusCode = 500;
+
+    // Handle specific error types with appropriate status codes
+    if (errorMessage.includes('too large') || errorMessage.includes('Maximum size')) {
+      statusCode = 400; // Bad Request for file size issues
+    } else if (errorMessage.includes('Timeout') || errorMessage.includes('timed out')) {
+      statusCode = 408; // Request Timeout
+    } else if (errorMessage.includes('Invalid image') || errorMessage.includes('corrupted')) {
+      statusCode = 422; // Unprocessable Entity for invalid files
+    } else if (
+      errorMessage.includes('Unable to render PDF page') ||
+      errorMessage.includes('Unsupported image format') ||
+      errorMessage.includes('Invalid PDF structure')
+    ) {
+      statusCode = 422;
+    }
+
+    const userFacingError = errorMessage.includes('too large')
+      ? errorMessage
+      : errorMessage.includes('Timeout')
+      ? 'Processing timed out. The file may be too complex. Please try a smaller or simpler file.'
+      : errorMessage.includes('Invalid image')
+      ? 'Invalid or corrupted image file. Please upload a valid image.'
+      : errorMessage.includes('Unable to render PDF page') ||
+        errorMessage.includes('Unsupported image format') ||
+        errorMessage.includes('Invalid PDF structure')
+      ? 'Unable to extract text from this PDF. Please upload a searchable PDF or a supported image file.'
+      : 'Text extraction failed. Please try a different file or check the file format.';
+
     return NextResponse.json(
-      { error: 'Text extraction failed. Please try a different file.', details: String(error) },
-      { status: 500 },
+      {
+        error: userFacingError,
+        details: errorMessage,
+        progress: lastProgress,
+        stage: lastStage
+      },
+      { status: statusCode },
     );
   }
 
-  const textToTranslate = transcript.trim().slice(0, 5000);
-  const { result: translatedContent, error: translationError } = await translateDocument(textToTranslate, language);
+  const extractedText = extractedResult.text.trim();
+  if (!extractedText) {
+    return NextResponse.json(
+      {
+        error: 'No text could be extracted from the uploaded file.',
+        progress: lastProgress,
+        stage: lastStage
+      },
+      { status: 422 },
+    );
+  }
+
   const fileExt = fileName.split('.').pop()?.toLowerCase() || 'txt';
   const documentId = String(Date.now());
+  const fileUrl = new URL(`/api/documents?id=${documentId}`, request.url).toString();
 
+  // Persist document directly using lib function
   try {
-    const documentsUrl = new URL('/api/documents', request.url).toString();
-    const docResponse = await fetch(documentsUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: documentId,
-        name: `${fileName.split('.')[0]} (${language})`,
-        originalName: fileName,
-        language,
-        transcript: transcript.trim().slice(0, 600),
-        fileContent: translatedContent,
-        fileType: fileExt,
-      }),
+    await persistDocument({
+      id: documentId,
+      name: `${fileName.split('.')[0]} (${language})`,
+      originalName: fileName,
+      language,
+      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' }),
+      status: 'uploaded',
+      transcript: extractedText.slice(0, 600),
+      extractedText,
+      fileContent: extractedText,
+      fileType: fileExt,
     });
+    console.log('✅ Document ' + documentId + ' persisted to data/documents.json');
 
-    if (!docResponse.ok) {
-      console.error('Failed to save document to library');
-    } else {
+    // Log to history as well
+    try {
       const historyUrl = new URL('/api/history', request.url).toString();
       await fetch(historyUrl, {
         method: 'POST',
@@ -154,19 +245,34 @@ export async function POST(request: NextRequest) {
             fileType: fileExt,
           },
         }),
-      });
+      }).catch(err => console.error('History save error:', err));
+    } catch (historyError) {
+      console.error('History save error:', historyError);
     }
-  } catch (error) {
-    console.error('Error saving to library:', error);
+  } catch (docError) {
+    console.error('❌ Failed to persist document:', docError);
+    throw new Error(`Document persistence failed: ${String(docError)}`);
   }
 
   return NextResponse.json({
-    message: 'Course uploaded and localized successfully.',
+    success: true,
     fileName,
-    language,
-    transcript: translatedContent.trim().slice(0, 600),
-    translatedText: translatedContent,
-    translationError: translationError || undefined,
+    fileUrl,
+    detectedLanguage: language,
+    extractedText,
+    extractionSource: extractedResult.source,
+    extractionType: extractedResult.extractionType ?? (extractedResult.source === 'ocr' ? 'ocr' : 'native'),
+    ocrUsed: extractedResult.ocrUsed ?? false,
+    qualityScore: extractedResult.qualityScore ?? null,
+    ocrTimeMs: extractedResult.ocrTimeMs ?? 0,
+    ocrEvaluation: extractedResult.ocrEvaluation ?? null,
+    transcript: extractedText.slice(0, 600),
+    translatedText: '',
     documentId,
+    status: 'uploaded',
+    progress: 100,
+    stage: 'Uploaded',
+    message: extractedResult.message ?? (extractedResult.ocrUsed ? 'OCR applied successfully' : 'Native text extraction (no OCR applied)'),
   });
 }
+

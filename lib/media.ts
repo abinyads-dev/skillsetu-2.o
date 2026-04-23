@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { applyDomainVocabulary, postProcessDomainVocabulary } from './vocabularyUtility';
 
 export const MEDIA_OUTPUT_DIR = path.join(process.cwd(), 'public', 'processed');
 export const TEMP_MEDIA_DIR = path.join(os.tmpdir(), 'skillsetu-media');
@@ -192,13 +193,56 @@ export async function transcribeAudioBuffer(
 //
 // 🌍 TRANSLATION
 //
-export async function translateMediaText(text: string, targetLanguage: string) {
+// Language code mapping for domain vocabulary
+import { nameToCode } from './languages';
+
+const languageCodeMap: Record<string, string> = {
+  'Tamil': 'ta',
+  'Hindi': 'hi',
+  'Telugu': 'te',
+  'Bengali': 'bn',
+  'Kannada': 'kn',
+  'Malayalam': 'ml',
+  'Marathi': 'mr',
+  'Gujarati': 'gu',
+  'Punjabi': 'pa',
+  'Odia': 'or',
+  'Assamese': 'as',
+  'Urdu': 'ur',
+  'Sanskrit': 'sa',
+  'Konkani': 'kok',
+  'Manipuri': 'mni',
+  'Meitei': 'mni',
+  'Bodo': 'brx',
+  'Santhali': 'sat',
+  'Maithili': 'mai',
+  'Dogri': 'doi',
+  'Nepali': 'ne',
+  'Kashmiri': 'ks',
+  'Sindhi': 'sd',
+};
+
+export async function translateMediaText(text: string, targetLanguage: string, domain?: string) {
   if (!text.trim()) return '';
 
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
     throw new Error("Missing OPENROUTER_API_KEY");
+  }
+
+  // PRE-PROCESSING: Apply domain vocabulary if domain is selected
+  let processedText = text;
+  let termMap = {};
+  
+  if (domain && domain !== 'General') {
+    const preprocessed = applyDomainVocabulary(text, domain);
+    processedText = preprocessed.processedText;
+    termMap = preprocessed.termMap;
+    
+    if (preprocessed.markedTerms.length > 0) {
+      console.log(`[Domain Vocabulary] Marked ${preprocessed.markedTerms.length} terms from ${domain} domain:`, preprocessed.markedTerms);
+    }
   }
 
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -212,15 +256,22 @@ export async function translateMediaText(text: string, targetLanguage: string) {
       messages: [
         {
           role: "user",
-          content: `Translate the following text into ${targetLanguage}. Only return translated text:\n\n${text}`
+          content: `Translate the following text into ${targetLanguage}. Only return translated text:\n\n${processedText}`
         }
       ],
     }),
   });
 
-  const data = await response.json();
+  let translated = (await response.json())?.choices?.[0]?.message?.content || '';
 
-  return data?.choices?.[0]?.message?.content || '';
+  // POST-PROCESSING: Apply domain-specific vocabulary to final translation
+  if (domain && domain !== 'General' && Object.keys(termMap).length > 0) {
+    const langCode = languageCodeMap[targetLanguage] || nameToCode(targetLanguage);
+    translated = postProcessDomainVocabulary(translated, termMap, langCode);
+    console.log(`[Domain Vocabulary] Applied domain-specific translations from ${domain} domain`);
+  }
+
+  return translated;
 }
 
 //
@@ -245,4 +296,31 @@ export async function textToSpeech(text: string) {
 export function buildSafeName(prefix: string, originalName: string) {
   const safe = originalName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
   return `${prefix}-${Date.now()}-${randomSuffix()}-${safe}`;
+}
+
+//
+// 🎬 BURN SUBTITLES TO VIDEO
+//
+export async function burnSubtitlesToVideo(
+  inputVideoPath: string,
+  subtitlePath: string,
+  outputVideoPath: string
+) {
+  await ensureDirectory(path.dirname(outputVideoPath));
+
+  const normalizedInputPath = normalizeVideoPath(inputVideoPath);
+  const normalizedSubtitlePath = normalizeVideoPath(subtitlePath);
+  const normalizedOutputPath = normalizeVideoPath(outputVideoPath);
+
+  const subtitleFilter = `subtitles='${normalizedSubtitlePath.replace(/'/g, "'\\''")}'`;
+
+  const args = [
+    '-i', normalizedInputPath,
+    '-vf', subtitleFilter,
+    '-c:a', 'aac',
+    '-y',
+    normalizedOutputPath,
+  ];
+
+  await execFfmpeg(args);
 }

@@ -1,14 +1,35 @@
 import NextAuth from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 
-const authOptions = {
-  providers: [
+// Validate required environment variables
+const hasGoogleOAuth = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET;
+
+if (!hasGoogleOAuth) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Missing Google OAuth credentials. Check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local');
+  } else {
+    console.warn('⚠️  Google OAuth credentials not configured. Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local');
+  }
+}
+
+if (!process.env.NEXTAUTH_SECRET) {
+  console.warn('⚠️  NEXTAUTH_SECRET not set. Using default for development only.');
+}
+
+const providers = [];
+
+if (hasGoogleOAuth) {
+  providers.push(
     GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID || '',
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
-    }),
-  ],
-  secret: process.env.NEXTAUTH_SECRET || 'skillsetu-secret',
+      clientId: process.env.GOOGLE_CLIENT_ID!,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+    })
+  );
+}
+
+const authOptions = {
+  providers,
+  secret: process.env.NEXTAUTH_SECRET || 'development-only-secret-change-in-production',
   session: {
     strategy: 'jwt' as const,
   },
